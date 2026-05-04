@@ -463,7 +463,7 @@ body {
 .viewer-header {
   display: flex;
   align-items: center;
-  gap: 20px;x
+  gap: 20px;
   margin-bottom: 28px;
   flex-wrap: wrap;
 }

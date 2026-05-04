@@ -89,7 +89,30 @@ export default function App() {
       setUploadStage("");
     }
   };
+// ... existing handleFile function ...
 
+  const deleteProject = async (e, id) => {
+    e.stopPropagation(); 
+    if (window.confirm("Are you sure you want to delete this project?")) {
+      try {
+        const res = await fetch(`${API}/api/projects/${id}`, { method: "DELETE" });
+        if (res.ok) {
+          // Update the UI state to remove the deleted project
+          setProjects((prev) => prev.filter((p) => p._id !== id));
+          
+          // If the deleted project was being viewed, go back to the upload page
+          if (activeProject && activeProject._id === id) {
+            setActiveProject(null);
+            setPage("upload");
+          }
+        }
+      } catch (err) {
+        console.error("Failed to delete:", err);
+      }
+    }
+  };
+
+// ... existing onDrop function ...
   const onDrop = (e) => {
     e.preventDefault();
     setIsDragging(false);
@@ -117,11 +140,12 @@ export default function App() {
         />
       )}
       {page === "projects" && (
-        <ProjectsPage
-          projects={projects}
-          onOpen={(p) => { setActiveProject(p); setPage("viewer"); }}
-        />
-      )}
+  <ProjectsPage
+    projects={projects}
+    onOpen={(p) => { setActiveProject(p); setPage("viewer"); }}
+    onDelete={deleteProject} // <-- ADD THIS LINE
+  />
+)}
       {page === "viewer" && activeProject && (
         <ViewerPage project={activeProject} onBack={() => setPage("projects")} />
       )}
@@ -260,50 +284,60 @@ function FeatureCard({ icon, color, title, sub }) {
 /* ════════════════════════════════════════
    PROJECTS PAGE
 ════════════════════════════════════════ */
-function ProjectsPage({ projects, onOpen }) {
+function ProjectsPage({ projects, onOpen, onDelete }) { // <-- ADD onDelete HERE
   return (
     <main className="page projects-page">
-      <h1 className="page-heading">Your Projects</h1>
-      <p className="page-sub">Manage and edit your subtitle projects</p>
-
-      {projects.length === 0 ? (
-        <div className="empty-state">
-          <FolderIcon size={48} />
-          <p>No projects yet. Upload a video to get started.</p>
-        </div>
-      ) : (
-        <div className="projects-grid">
-          {projects.map((p) => (
-            <ProjectCard key={p.id} project={p} onOpen={onOpen} />
-          ))}
-        </div>
-      )}
+      {/* ... header code ... */}
+      <div className="projects-grid">
+        {projects.map((p) => (
+          <ProjectCard 
+            key={p._id} // Ensure this is _id for MongoDB!
+            project={p} 
+            onOpen={onOpen} 
+            onDelete={onDelete} // <-- ADD THIS LINE
+          />
+        ))}
+      </div>
     </main>
   );
 }
 
-function ProjectCard({ project, onOpen }) {
+function ProjectCard({ project, onOpen, onDelete }) { // 1. Added onDelete prop
   const langLabel = LANG_OPTIONS.find((l) => l.code === project.language)?.label || project.language;
   const ago = timeAgo(project.createdAt);
 
   return (
+    // 2. Changed key/reference logic to use project._id for MongoDB
     <div className="project-card" onClick={() => onOpen(project)}>
       <div className="card-thumb">
-        <video src={`${API}${project.videoUrl}`} className="card-video-thumb" muted />
+        {/* Use the subtitled version for the thumbnail if available, else original */}
+        <video 
+          src={`${API}${project.subtitledVideoUrl || project.videoUrl}`} 
+          className="card-video-thumb" 
+          muted 
+        />
         <div className="card-duration">{project.subtitleCount} subs</div>
       </div>
       <div className="card-body">
         <div className="card-name-row">
           <span className="card-name">{project.name}</span>
-          <button className="card-menu" onClick={(e) => e.stopPropagation()}>
-            <DotsIcon />
+          
+          {/* 3. Updated button to trigger the delete function */}
+          <button 
+            className="card-menu delete-btn" 
+            onClick={(e) => onDelete(e, project._id)}
+            title="Delete Project"
+          >
+            <TrashIcon /> {/* Changed to TrashIcon for clarity, or keep DotsIcon */}
           </button>
         </div>
         <div className="card-meta">
           <span className="meta-chip"><LangIcon /> {langLabel}</span>
           <span className="meta-chip"><SubIcon /> {project.subtitleCount} subtitles</span>
         </div>
-        <div className="card-time"><ClockIcon /> Edited {ago}</div>
+        <div className="card-time">
+          <ClockIcon /> {project.status === 'Completed' ? `Created ${ago}` : project.status}
+        </div>
       </div>
     </div>
   );
@@ -463,5 +497,13 @@ const BackIcon = () => (
 const DownloadIcon = () => (
   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /><polyline points="7 10 12 15 17 10" /><line x1="12" y1="15" x2="12" y2="3" />
+  </svg>
+);
+const TrashIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="red" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+    <polyline points="3 6 5 6 21 6"></polyline>
+    <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+    <line x1="10" y1="11" x2="10" y2="17"></line>
+    <line x1="14" y1="11" x2="14" y2="17"></line>
   </svg>
 );
